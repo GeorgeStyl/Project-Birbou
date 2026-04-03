@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
-from .models import Course, Lecture, Review
-from .forms import CourseForm, LectureForm, ReviewForm
+from .models import Course, Lecture, Review, AssessmentTest, Question, AnswerOption, TestAttempt
+from .forms import CourseForm, LectureForm, ReviewForm, QuestionForm, AnswerOptionForm
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from django.shortcuts import get_object_or_404
@@ -108,6 +108,8 @@ def course_detail(request, course_id):
     if request.user.is_authenticated:
         user_review = course.reviews.filter(user=request.user).first()
 
+    has_active_test = hasattr(course, 'assessment_test') and course.assessment_test.is_active
+
     return render(request, 'course_detail.html', {
         'course': course,
         'lectures': course.lectures.all(),
@@ -116,7 +118,8 @@ def course_detail(request, course_id):
         'user_review': user_review,
         'reviews': course.reviews.all(),
         'is_owner': is_owner,
-        'is_enrolled': is_enrolled
+        'is_enrolled': is_enrolled,
+        'has_active_test': has_active_test
     })
 
 @login_required(login_url='/accounts/login/')
@@ -299,3 +302,135 @@ def delete_review(request, review_id):
         review.delete()
         return redirect('course_detail', course_id=course_id)
     return redirect('home')
+
+@login_required(login_url='/accounts/login/')
+def manage_test(request, course_id):
+    course = get_object_or_404(Course, id=course_id)
+    if course.professor != request.user:
+        return redirect('home')
+    
+    test, created = AssessmentTest.objects.get_or_create(course=course)
+    
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'toggle_status':
+            question_count = test.questions.count()
+            if not test.is_active and (question_count < 5 or question_count > 30):
+                # Cannot activate if less than 5 or more than 30
+                pass 
+            else:
+                test.is_active = not test.is_active
+                test.save()
+            return redirect('manage_test', course_id=course.id)
+            
+    questions = test.questions.all().prefetch_related('options')
+    
+    return render(request, 'manage_assessment.html', {
+        'course': course,
+        'test': test,
+        'questions': questions,
+        'question_form': QuestionForm(),
+        'answer_form': AnswerOptionForm(),
+    })
+
+@login_required(login_url='/accounts/login/')
+def add_question(request, test_id):
+    test = get_object_or_404(AssessmentTest, id=test_id)
+    if test.course.professor != request.user:
+        return redirect('home')
+
+    if request.method == 'POST':
+        if test.questions.count() >= 30:
+            return redirect('manage_test', course_id=test.course.id)
+            
+        question_text = request.POST.get('question_text')
+        options_texts = request.POST.getlist('option_text[]')
+        correct_indices = request.POST.getlist('is_correct') # This will be the index of the correct option
+
+        if question_text and options_texts:
+            question = Question.objects.create(test=test, text=question_text)
+            
+            for index, opt_text in enumerate(options_texts):
+                if opt_text.strip():
+                    is_correct = str(index) in correct_indices
+                    AnswerOption.objects.create(question=question, text=opt_text, is_correct=is_correct)
+
+    return redirect('manage_test', course_id=test.course.id)
+
+@login_required(login_url='/accounts/login/')
+def delete_question(request, question_id):
+    question = get_object_or_404(Question, id=question_id)
+    test = question.test
+    if test.course.professor != request.user:
+        return redirect('home')
+        
+    if request.method == 'POST':
+        question.delete()
+        
+        # If test falls below 5 questions, deactivate it
+        if test.is_active and test.questions.count() < 5:
+            test.is_active = False
+            test.save()
+            
+    return redirect('manage_test', course_id=test.course.id)
+
+
+@login_required(login_url='/accounts/login/')
+def take_test(request, course_id):
+    course = get_object_or_404(Course, id=course_id)
+    # Ensure test exists and is active
+    if not hasattr(course, 'assessment_test') or not course.assessment_test.is_active:
+        return redirect('course_detail', course_id=course.id)
+        
+    test = course.assessment_test
+    
+    # Must be enrolled or professor
+    is_enrolled = course.students.filter(id=request.user.id).exists()
+    if not is_enrolled and course.professor != request.user:
+        return redirect('course_detail', course_id=course.id)
+
+    questions = test.questions.all().prefetch_related('options')
+    
+    if request.method == 'POST':
+        correct_answers = 0
+        total_questions = questions.count()
+        
+        for question in questions:
+            selected_option_id = request.POST.get(f'question_{question.id}')
+            if selected_option_id:
+                try:
+                    selected_option = AnswerOption.objects.get(id=selected_option_id, question=question)
+                    if selected_option.is_correct:
+                        correct_answers += 1
+                except AnswerOption.DoesNotExist:
+                    pass
+                    
+        score_percentage = (correct_answers / total_questions) * 100 if total_questions > 0 else 0
+        passed = score_percentage >= 50
+        
+        # Save attempt
+        TestAttempt.objects.create(
+            test=test,
+            student=request.user,
+            score=score_percentage,
+            passed=passed
+        )
+        
+        return render(request, 'take_assessment.html', {
+            'course': course,
+            'test': test,
+            'score': score_percentage,
+            'passed': passed,
+            'completed': True
+        })
+
+    # Fetch previous attempts to show best score or history
+    previous_attempts = TestAttempt.objects.filter(test=test, student=request.user).order_by('-created_at')
+
+    return render(request, 'take_assessment.html', {
+        'course': course,
+        'test': test,
+        'questions': questions,
+        'completed': False,
+        'previous_attempts': previous_attempts,
+    })

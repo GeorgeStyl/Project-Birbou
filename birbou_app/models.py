@@ -66,3 +66,38 @@ class Review(models.Model):
 
     def __str__(self):
         return f"{self.user.username}'s review on {self.course.title}"
+
+class AssessmentTest(models.Model):
+    course = models.OneToOneField(Course, on_delete=models.CASCADE, related_name='assessment_test')
+    title = models.CharField(max_length=200, default="Final Assessment Test")
+    is_active = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Assessment for {self.course.title}"
+
+class Question(models.Model):
+    test = models.ForeignKey(AssessmentTest, on_delete=models.CASCADE, related_name='questions')
+    text = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.text
+
+class AnswerOption(models.Model):
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='options')
+    text = models.CharField(max_length=200)
+    is_correct = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.text
+
+class TestAttempt(models.Model):
+    test = models.ForeignKey(AssessmentTest, on_delete=models.CASCADE, related_name='attempts')
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='test_attempts')
+    score = models.FloatField()
+    passed = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.student.username} - {self.test.course.title} (Score: {self.score}%)"
