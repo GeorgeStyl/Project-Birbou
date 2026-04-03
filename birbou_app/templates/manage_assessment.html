@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-5 mb-5">
+    <div class="row">
+        <!-- Sidebar or Header section -->
+        <div class="col-12 mb-4">
+            <div class="card bg-dark text-white border-0 shadow-sm" style="border-radius: 15px;">
+                <div class="card-body p-4 d-flex justify-content-between align-items-center">
+                    <div>
+                        <h3 class="fw-bold mb-1">Manage Assessment Test</h3>
+                        <p class="text-secondary mb-0">Course: {{ course.title }}</p>
+                    </div>
+                    <div>
+                        {% if test.is_active %}
+                            <span class="badge bg-success fs-6 px-3 py-2 me-2">Test is Active</span>
+                        {% else %}
+                            <span class="badge bg-secondary fs-6 px-3 py-2 me-2">Test is Inactive</span>
+                        {% endif %}
+                        <a href="{% url 'course_detail' course.id %}" class="btn btn-outline-light rounded-pill px-4">Back to Course</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 mb-4">
+            <!-- Test Settings Card -->
+            <div class="card bg-dark text-white border-0 shadow-sm mb-4" style="border-radius: 15px;">
+                <div class="card-header border-secondary pt-3 px-4 bg-transparent">
+                    <h5 class="fw-bold mb-0">Test Settings</h5>
+                </div>
+                <div class="card-body p-4">
+                    <p class="text-info"><i class="bi bi-info-circle me-2"></i>You need between 5 and 30 questions to activate this test.</p>
+                    <p>Current Questions: <strong>{{ questions.count }}</strong></p>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="toggle_status">
+                        
+                        {% if questions.count >= 5 and questions.count <= 30 %}
+                            {% if test.is_active %}
+                                <button type="submit" class="btn btn-danger w-100 rounded-pill fw-bold">Deactivate Test</button>
+                            {% else %}
+                                <button type="submit" class="btn btn-success w-100 rounded-pill fw-bold">Activate Test</button>
+                            {% endif %}
+                        {% else %}
+                            <button type="submit" class="btn btn-secondary w-100 rounded-pill fw-bold" disabled>
+                                {% if test.is_active %}Deactivate Test{% else %}Activate Test (Need 5-30 Qs){% endif %}
+                            </button>
+                        {% endif %}
+                    </form>
+                </div>
+            </div>
+
+            <!-- Add Question Card -->
+            {% if questions.count < 30 %}
+            <div class="card bg-dark text-white border-0 shadow-sm" style="border-radius: 15px;">
+                <div class="card-header border-secondary pt-3 px-4 bg-transparent">
+                    <h5 class="fw-bold mb-0">Add New Question</h5>
+                </div>
+                <div class="card-body p-3">
+                    <form action="{% url 'add_question' test.id %}" method="post">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label class="form-label text-secondary fw-semibold">Question</label>
+                            <input type="text" name="question_text" class="form-control bg-transparent text-white border-secondary" placeholder="Enter question..." required>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label text-secondary fw-semibold">Options (Max 5)</label>
+                            <div id="options-container">
+                                <div class="input-group mb-2 option-row">
+                                    <div class="input-group-text bg-dark border-secondary">
+                                        <input class="form-check-input mt-0" type="checkbox" name="is_correct" value="0" aria-label="Correct Answer">
+                                    </div>
+                                    <input type="text" name="option_text[]" class="form-control bg-transparent text-white border-secondary" placeholder="Option 1" required>
+                                </div>
+                                <div class="input-group mb-2 option-row">
+                                    <div class="input-group-text bg-dark border-secondary">
+                                        <input class="form-check-input mt-0" type="checkbox" name="is_correct" value="1" aria-label="Correct Answer">
+                                    </div>
+                                    <input type="text" name="option_text[]" class="form-control bg-transparent text-white border-secondary" placeholder="Option 2" required>
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-info w-100 mt-2 rounded-pill" id="add-option-btn"><i class="bi bi-plus"></i> Add Option</button>
+                        </div>
+                        <small class="text-muted d-block mb-3">Check the box next to the correct answer(s).</small>
+                        <button type="submit" class="btn btn-primary w-100 rounded-pill fw-bold">Save Question</button>
+                    </form>
+                </div>
+            </div>
+            {% else %}
+            <div class="alert alert-warning border-0" role="alert">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i> Maximum of 30 questions reached.
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="col-md-8">
+            <!-- Questions List -->
+            <h4 class="fw-bold mb-4 text-white">Questions List</h4>
+            
+            {% if questions %}
+                {% for question in questions %}
+                <div class="card bg-dark text-white border-0 shadow-sm mb-3" style="border-radius: 12px;">
+                    <div class="card-body p-4 position-relative">
+                        <form action="{% url 'delete_question' question.id %}" method="post" class="position-absolute top-0 end-0 mt-3 me-3">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete this question?')"><i class="bi bi-trash"></i></button>
+                        </form>
+                        <h6 class="fw-bold">{{ forloop.counter }}. {{ question.text }}</h6>
+                        <ul class="list-group mt-3 bg-transparent">
+                            {% for option in question.options.all %}
+                            <li class="list-group-item bg-transparent text-white border-secondary d-flex justify-content-between align-items-center">
+                                {{ option.text }}
+                                {% if option.is_correct %}
+                                    <span class="badge bg-success rounded-pill"><i class="bi bi-check-lg"></i> Correct</span>
+                                {% endif %}
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="card bg-dark text-white border-0 py-5 text-center" style="border-radius: 15px;">
+                    <div class="card-body">
+                        <i class="bi bi-clipboard-x display-1 text-secondary mb-3"></i>
+                        <h5 class="fw-bold">No questions yet</h5>
+                        <p class="text-secondary">Start adding questions using the form on the left.</p>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const optionsContainer = document.getElementById('options-container');
+    const addOptionBtn = document.getElementById('add-option-btn');
+    let optionCount = 2; // Initial count
+
+    if (addOptionBtn) {
+        addOptionBtn.addEventListener('click', function() {
+            if (optionCount < 5) {
+                const newOption = document.createElement('div');
+                newOption.className = 'input-group mb-2 option-row';
+                newOption.innerHTML = `
+                    <div class="input-group-text bg-dark border-secondary">
+                        <input class="form-check-input mt-0" type="checkbox" name="is_correct" value="${optionCount}" aria-label="Correct Answer">
+                    </div>
+                    <input type="text" name="option_text[]" class="form-control bg-transparent text-white border-secondary" placeholder="Option ${optionCount + 1}" required>
+                    <button class="btn btn-outline-danger remove-option-btn" type="button"><i class="bi bi-x"></i></button>
+                `;
+                optionsContainer.appendChild(newOption);
+                optionCount++;
+                
+                // Add listener to the remove button
+                newOption.querySelector('.remove-option-btn').addEventListener('click', function() {
+                    newOption.remove();
+                    optionCount--;
+                    updateOptionValues();
+                });
+            }
+            if (optionCount >= 5) {
+                addOptionBtn.style.display = 'none';
+            }
+        });
+    }
+
+    function updateOptionValues() {
+        const rows = document.querySelectorAll('.option-row');
+        rows.forEach((row, index) => {
+            row.querySelector('.form-check-input').value = index;
+            row.querySelector('input[type="text"]').placeholder = 'Option ' + (index + 1);
+        });
+        if (rows.length < 5) addOptionBtn.style.display = 'block';
+    }
+});
+</script>
+{% endblock %}

@@ -1,5 +1,5 @@
 from django import forms
-from .models import Course, Lecture, Review
+from .models import Course, Lecture, Review, Question, AnswerOption
 
 class CourseForm(forms.ModelForm):
     class Meta:
@@ -35,5 +35,30 @@ class ReviewForm(forms.ModelForm):
                 'class': 'form-control bg-dark text-white border-secondary', 
                 'placeholder': 'Leave a review... (Optional)',
                 'rows': 3
+            })
+        }
+
+class QuestionForm(forms.ModelForm):
+    class Meta:
+        model = Question
+        fields = ['text']
+        widgets = {
+            'text': forms.TextInput(attrs={
+                'class': 'form-control bg-dark text-white border-secondary',
+                'placeholder': 'Enter question here...'
+            }),
+        }
+
+class AnswerOptionForm(forms.ModelForm):
+    class Meta:
+        model = AnswerOption
+        fields = ['text', 'is_correct']
+        widgets = {
+            'text': forms.TextInput(attrs={
+                'class': 'form-control bg-dark text-white border-secondary',
+                'placeholder': 'Answer option text'
+            }),
+            'is_correct': forms.CheckboxInput(attrs={
+                'class': 'form-check-input'
             })
         }

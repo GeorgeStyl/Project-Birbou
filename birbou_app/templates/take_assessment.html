@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-5 mb-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card bg-dark text-white border-0 shadow-lg" style="border-radius: 15px;">
+                <div class="card-header border-secondary pt-4 px-4 bg-transparent d-flex justify-content-between align-items-center">
+                    <h3 class="fw-bold mb-0">Assessment Test: {{ course.title }}</h3>
+                    <a href="{% url 'course_detail' course.id %}" class="btn btn-outline-light rounded-pill px-4">Back to Course</a>
+                </div>
+                
+                <div class="card-body p-5">
+                    {% if completed %}
+                        <div class="text-center py-4">
+                            {% if passed %}
+                                <i class="bi bi-check-circle-fill display-1 text-success mb-3"></i>
+                                <h2 class="fw-bold">Congratulations, you passed!</h2>
+                            {% else %}
+                                <i class="bi bi-x-circle-fill display-1 text-danger mb-3"></i>
+                                <h2 class="fw-bold">You did not pass.</h2>
+                            {% endif %}
+                            
+                            <h4 class="mt-4">Your Score: <span class="{% if passed %}text-success{% else %}text-danger{% endif %}">{{ score|floatformat:1 }}%</span></h4>
+                            <p class="text-muted mt-2">Required to pass: 50%</p>
+                            
+                            <div class="mt-5 d-flex gap-3 justify-content-center">
+                                <a href="{% url 'course_detail' course.id %}" class="btn btn-secondary rounded-pill px-4">Back to Course</a>
+                                <a href="{% url 'take_test' course.id %}" class="btn btn-primary rounded-pill px-4 fw-bold">Try Again</a>
+                            </div>
+                        </div>
+
+                    {% else %}
+                        
+                        {% if previous_attempts %}
+                            <div class="alert alert-info border-0 mb-5 rounded-4" role="alert">
+                                <h5 class="alert-heading fw-bold"><i class="bi bi-info-circle-fill me-2"></i>Previous Attempts</h5>
+                                <p class="mb-0">You have taken this test {{ previous_attempts.count }} time(s).</p>
+                                <hr class="border-info opacity-25">
+                                <ul class="list-unstyled mb-0">
+                                    {% for attempt in previous_attempts|slice:":3" %}
+                                    <li class="mb-1">
+                                        <span class="text-muted">{{ attempt.created_at|date:"M d, Y" }}:</span>
+                                        <span class="fw-bold {% if attempt.passed %}text-success{% else %}text-danger{% endif %}">{{ attempt.score|floatformat:1 }}%</span>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        {% endif %}
+
+                        <div class="alert alert-warning border-0 mb-5 rounded-4 py-3" role="alert">
+                            <i class="bi bi-exclamation-triangle-fill me-2"></i>You must answer at least 50% correctly to pass. Good luck!
+                        </div>
+
+                        <form method="post">
+                            {% csrf_token %}
+                            
+                            {% for question in questions %}
+                            <div class="mb-5">
+                                <h5 class="fw-bold text-info mb-3">{{ forloop.counter }}. {{ question.text }}</h5>
+                                
+                                <div class="ps-3 border-start border-3 border-secondary">
+                                    {% for option in question.options.all %}
+                                    <div class="form-check mb-2">
+                                        <input class="form-check-input" type="radio" name="question_{{ question.id }}" id="option_{{ option.id }}" value="{{ option.id }}" required>
+                                        <label class="form-check-label fs-5" for="option_{{ option.id }}">
+                                            {{ option.text }}
+                                        </label>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            <hr class="border-secondary mb-4 opacity-50">
+                            {% endfor %}
+                            
+                            <div class="d-grid mt-5">
+                                <button type="submit" class="btn btn-primary btn-lg rounded-pill fw-bold">Submit Answers</button>
+                            </div>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Styling for the radio buttons to fit the dark theme better */
+    .form-check-input {
+        background-color: #343a40;
+        border-color: #6c757d;
+        width: 1.25em;
+        height: 1.25em;
+        margin-top: 0.2em;
+    }
+    .form-check-input:checked {
+        background-color: #0d6efd;
+        border-color: #0d6efd;
+    }
+    .form-check-input:focus {
+        border-color: #86b7fe;
+        box-shadow: 0 0 0 0.25rem rgba(13, 253, 253, 0.25);
+    }
+</style>
+{% endblock %}
